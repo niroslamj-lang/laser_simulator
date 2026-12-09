@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ชุดสาธิตการสื่อสารด้วยแสงเลเซอร์ DIY</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0b132b; color: #fff; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  .header { text-align: center; margin-bottom: 16px; }
+  .header h1 { color: #00f5d4; font-size: 1.5rem; }
+  .header p { color: #a0c4ff; font-size: 0.9rem; }
+  .board { background: #16213e; border: 2px solid #00f5d4; border-radius: 16px; padding: 20px; max-width: 680px; width: 100%; }
+  .lcd-frame { background: #1b263b; padding: 12px; border-radius: 10px; border: 3px solid #415a77; margin-bottom: 20px; }
+  .lcd-screen { background: #9ef01a; color: #132a13; font-family: 'Courier New', monospace; font-weight: bold; padding: 12px; border-radius: 6px; font-size: 1.4rem; letter-spacing: 2px; }
+  .stage { background: #0f172a; border-radius: 12px; padding: 25px 15px; position: relative; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border: 1px solid #334155; }
+  .box { background: #1e293b; border: 2px solid #475569; border-radius: 8px; padding: 10px; text-align: center; width: 125px; z-index: 2; font-size: 0.85rem; }
+  .beam { position: absolute; left: 135px; right: 135px; height: 6px; background: #ff003c; box-shadow: 0 0 15px #ff003c; opacity: 0; z-index: 1; }
+  .beam.on { opacity: 1; }
+  .beam.blocked { right: 50%; }
+  .wall { position: absolute; left: 50%; transform: translateX(-50%); width: 32px; height: 80px; background: #f59e0b; border: 2px solid #fef08a; border-radius: 5px; display: none; align-items: center; justify-content: center; color: #000; font-weight: bold; font-size: 0.7rem; writing-mode: vertical-rl; z-index: 3; }
+  .wall.show { display: flex; }
+  .leds { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+  .led { width: 12px; height: 12px; border-radius: 50%; background: #334155; }
+  .led.g.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  .led.r.on { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  button { font-family: inherit; border: none; border-radius: 8px; padding: 12px; font-size: 0.95rem; font-weight: bold; cursor: pointer; color: #fff; }
+  .b-main { grid-column: span 2; background: #dc2626; font-size: 1.1rem; padding: 16px; user-select: none; }
+  .b-main:active { background: #991b1b; }
+  .b-auto { background: #0284c7; }
+  .b-wall { background: #d97706; }
+  .b-clr { background: #475569; }
+  .morse-box { background: #1e293b; border-radius: 8px; padding: 12px; font-size: 0.8rem; }
+  .morse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 5px; font-family: 'Courier New', monospace; font-weight: bold; text-align: center; margin-top: 8px; }
+  .m-item { background: #0f172a; padding: 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>ชุดสาธิตการสื่อสารด้วยแสงเลเซอร์ DIY</h1>
+    <p>โรงเรียนธรรมวิทยามูลนิธิ | โครงการ SATFINDER THAILAND</p>
+  </div>
+  <div class="board">
+    <div class="lcd-frame">
+      <div class="lcd-screen">
+        <div id="l1">MSG: </div>
+        <div id="l2">CODE: READY</div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="box"><strong style="color:#f87171;">TX: KY-008</strong><br>หัวยิงเลเซอร์</div>
+      <div id="beam" class="beam"></div>
+      <div id="wall" class="wall">สิ่งกีดขวาง</div>
+      <div class="box">
+        <strong style="color:#4ade80;">RX: LDR</strong><br>ตัวรับแสง
+        <div class="leds"><div id="lg" class="led g"></div><div id="lr" class="led r"></div></div>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="btnM" class="b-main">กดค้างเพื่อยิงเลเซอร์ (สั้น = . / ยาว = -)</button>
+      <button class="b-auto" id="btnSOS">จำลองยิงคำว่า "SOS"</button>
+      <button class="b-auto" id="btnHELLO">จำลองยิงคำว่า "HELLO"</button>
+      <button class="b-wall" id="btnWall">จำลองวัตถุบังลำแสง: ปิด</button>
+      <button class="b-clr" id="btnClr">ล้างหน้าจอ LCD</button>
+    </div>
+    <div class="morse-box">
+      <div style="text-align:center;color:#00f5d4;font-weight:bold;">ตารางรหัสมอร์สสากล (Morse Code)</div>
+      <div class="morse-grid" id="grid"></div>
+    </div>
+  </div>
+
+<script>
+window.onload = function() {
+  const MAP = {'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','-----':'0','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9'};
+  const grid = document.getElementById('grid');
+  for (let k in MAP) {
+    let d = document.createElement('div');
+    d.className = 'm-item';
+    d.textContent = MAP[k] + ':' + k;
+    grid.appendChild(d);
+  }
+
+  let ctx = null, osc = null, blocked = false, t0 = 0, seq = '', msg = '', timer = null;
+  const beam = document.getElementById('beam'), wall = document.getElementById('wall');
+  const lg = document.getElementById('lg'), lr = document.getElementById('lr');
+  const l1 = document.getElementById('l1'), l2 = document.getElementById('l2');
+
+  function beep(on) {
+    try {
+      if (on) {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        if (!osc) {
+          osc = ctx.createOscillator();
+          osc.type = 'square';
+          osc.frequency.value = 880;
+          osc.connect(ctx.destination);
+          osc.start();
+        }
+      } else if (osc) {
+        osc.stop(); osc.disconnect(); osc = null;
+      }
+    } catch(e) {}
+  }
+
+  function show() {
+    l1.textContent = 'MSG: ' + msg.slice(-11);
+    l2.textContent = blocked ? 'ERR: BLOCKED' : 'CODE: ' + (seq || 'READY');
+  }
+
+  function on() {
+    clearTimeout(timer);
+    beam.classList.add('on');
+    t0 = Date.now();
+    if (!blocked) { lg.classList.add('on'); beep(true); }
+    else { lr.classList.add('on'); }
+  }
+
+  function off() {
+    beam.classList.remove('on');
+    lg.classList.remove('on');
+    beep(false);
+    if (!t0) return;
+    let dt = Date.now() - t0; t0 = 0;
+    if (!blocked) {
+      seq += (dt < 250 ? '.' : '-');
+      show();
+      timer = setTimeout(() => {
+        if (seq) { msg += (MAP[seq] || '?'); seq = ''; show(); }
+      }, 850);
+    }
+  }
+
+  const btnM = document.getElementById('btnM');
+  btnM.onmousedown = (e) => { e.preventDefault(); on(); };
+  btnM.onmouseup = (e) => { e.preventDefault(); off(); };
+  btnM.onmouseleave = () => { if (t0) off(); };
+  btnM.ontouchstart = (e) => { e.preventDefault(); on(); };
+  btnM.ontouchend = (e) => { e.preventDefault(); off(); };
+
+  document.getElementById('btnWall').onclick = function() {
+    blocked = !blocked;
+    wall.classList.toggle('show', blocked);
+    beam.classList.toggle('blocked', blocked);
+    lr.classList.toggle('on', blocked);
+    if (blocked) { lg.classList.remove('on'); beep(false); }
+    this.textContent = 'จำลองวัตถุบังลำแสง: ' + (blocked ? 'เปิด (บังอยู่)' : 'ปิด');
+    show();
+  };
+
+  document.getElementById('btnClr').onclick = () => { msg = ''; seq = ''; show(); };
+
+  async function auto(word) {
+    msg = ''; seq = ''; show();
+    let rev = {}; for (let k in MAP) rev[MAP[k]] = k;
+    for (let c of word) {
+      let code = rev[c]; if (!code) continue;
+      for (let s of code) {
+        on();
+        await new Promise(r => setTimeout(r, s === '.' ? 140 : 400));
+        off();
+        await new Promise(r => setTimeout(r, 150));
+      }
+      await new Promise(r => setTimeout(r, 900));
+    }
+  }
+
+  document.getElementById('btnSOS').onclick = () => auto('SOS');
+  document.getElementById('btnHELLO').onclick = () => auto('HELLO');
+};
+</script>
+</body>
+</html>
